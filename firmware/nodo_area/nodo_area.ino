@@ -11,14 +11,15 @@
 //
 // Conexiones:
 //   HC-12:  VCC -> 5V (con condensador 470-1000 uF entre VCC y GND), GND -> GND,
-//           TXD -> D10,  RXD -> D11 (con una resistencia de 1 kΩ en serie)
+//           TXD del HC-12 -> D10 del Nano (el Nano RECIBE por D10)
+//           RXD del HC-12 <- D11 del Nano (el Nano TRANSMITE por D11), con 1 kΩ en serie
 //   Botón de emergencia: entre D2 y GND
 //   LED:  D8 -> resistencia 220 Ω -> LED -> GND
 // La antena en espiral va en el pad ANT del HC-12. No lo uses sin antena.
 
 #include <SoftwareSerial.h>
 
-#define AREA_ID 1                 // <-- 1, 2 o 3 según el área
+#define AREA_ID 3                 // <-- 1, 2 o 3 según el área
 
 #define PIN_RADIO_RX 10           // recibe lo que sale por TXD del HC-12
 #define PIN_RADIO_TX 11           // envía hacia RXD del HC-12
@@ -26,7 +27,7 @@
 #define PIN_LED      8
 
 const unsigned long ESPERA_CONFIRMACION_MS = 1200;  // cuánto espera cada vez
-const int           MAX_INTENTOS           = 6;
+const int           MAX_INTENTOS           = 3;
 const unsigned long ANTIREBOTE_MS          = 30;
 const unsigned long BLOQUEO_MS             = 4000;  // evita reenvíos al mantener presionado
 

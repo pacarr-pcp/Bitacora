@@ -17,7 +17,8 @@
 //   Buzzer PASIVO: D6 -> resistencia 100 Ω -> buzzer (+); buzzer (-) -> GND. Suena con tone().
 //                  (Si es de mucha potencia, usa un transistor NPN como antes.)
 //   Pulsador: entre D3 y GND  (no presionarlo mientras se enciende la placa)
-//   HC-12: VCC -> VIN (5V, con condensador 470-1000 uF), GND -> GND, TXD -> D1, RXD -> D2
+//   HC-12: VCC -> VIN (5V, con condensador 470-1000 uF), GND -> GND,
+//          TXD del HC-12 -> D1 de la NodeMCU (RECIBE), RXD del HC-12 <- D2 (TRANSMITE)
 //
 // Antes de subir: copia secrets.example.h como secrets.h y completa el Wi-Fi.
 // Librerías: MD_Parola (instala también MD_MAX72XX). Soporte de placa: esp8266.
@@ -48,7 +49,7 @@
 #define PIN_RADIO_TX D2   // envía hacia RXD del HC-12
 #define NUM_AREAS    3
 // Nombres que se muestran en las matrices (solo MAYÚSCULAS, sin tildes). Índice = número de área.
-const char* NOMBRE_AREA[NUM_AREAS + 1] = { "", "AREA 1", "AREA 2", "AREA 3" };
+const char* NOMBRE_AREA[NUM_AREAS + 1] = { "", "SOLE", "TRACCION", "TALLER" };
 
 // --- Tiempos ---
 const unsigned long INTERVALO_CONSULTA_MS = 30000;  // cada cuánto se pregunta a la app
@@ -204,6 +205,7 @@ void detenerAlarma() {
 
 void procesarLineaRadio(String linea) {
   linea.trim();
+  Serial.println("Radio recibido: [" + linea + "]");   // depuración: todo lo que llega por radio
   if (!linea.startsWith("E:")) return;
   int area = linea.substring(2).toInt();
   if (area < 1 || area > NUM_AREAS) return;
