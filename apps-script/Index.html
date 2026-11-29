@@ -31,12 +31,19 @@
       font-size: 20px;
       font-weight: 600;
     }
-    .porteria { background: white; padding: 12px 16px; border-bottom: 1px solid var(--borde); text-align: center; }
+    .porteria { background: white; padding: 8px 16px; border-bottom: 1px solid var(--borde); text-align: center; }
     .btn-porteria {
-      width: 100%; max-width: 420px; padding: 16px; font-size: 20px; font-weight: 700;
-      color: white; background: var(--naranja); border: none; border-radius: 10px; cursor: pointer;
+      padding: 8px 16px; font-size: 14px; font-weight: 700;
+      color: white; background: var(--naranja); border: none; border-radius: 8px; cursor: pointer;
     }
     .btn-porteria:disabled { opacity: 0.6; cursor: default; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .chip-etiqueta {
+      flex: 1; min-width: 120px; padding: 12px; border-radius: 8px;
+      border: 1px solid var(--borde); background: white; font-size: 15px; cursor: pointer;
+    }
+    .chip-etiqueta.activo { background: var(--azul); color: white; border-color: var(--azul); }
     .tabs {
       display: flex;
       background: white;
@@ -160,7 +167,7 @@
   <header>📋 Log SIMET</header>
 
   <div class="porteria">
-    <button class="btn-porteria" id="btn-porteria">🔔 Portería</button>
+    <button class="btn-porteria" id="btn-porteria">🔔 Portería/muestra</button>
     <div id="mensaje-porteria" class="mensaje"></div>
   </div>
 
@@ -195,7 +202,7 @@
 
     <div class="card" id="card-formulario" style="opacity:0.5; pointer-events:none;">
       <label>Etiqueta</label>
-      <select id="select-etiqueta"></select>
+      <div class="chips" id="grupo-etiquetas"></div>
 
       <label for="input-descripcion">Descripción</label>
       <textarea id="input-descripcion" placeholder="Ingresa breve comentario"></textarea>
@@ -208,8 +215,9 @@
   <!-- ===== PANEL REVISAR ===== -->
   <div class="panel" id="panel-revisar">
     <div class="card">
-      <label for="input-codigo-revisar">Tu código (opcional, para poder borrar tus propios registros)</label>
-      <input type="text" id="input-codigo-revisar" placeholder="Código">
+      <label for="input-codigo-revisar">Tu código</label>
+      <input type="text" id="input-codigo-revisar" placeholder="Ingresa tu código para ver la bitácora">
+      <div id="estado-revisar" class="estado-identidad" style="display:none;"></div>
 
       <label for="select-filtro">Filtrar por etiqueta</label>
       <select id="select-filtro">
@@ -228,6 +236,8 @@
   <script>
     let ETIQUETAS = [];
     const ETIQUETA_DEFECTO = 'Aviso';
+    const ICONOS_ETIQUETA = { Aviso: '🔔 Aviso', Asistencia: '🙋 Asistencia' };
+    let etiquetaSeleccionada = ETIQUETA_DEFECTO;
     let modoInvitado = false;
     let identidad = { codigo: '', nombre: '' };
 
@@ -290,7 +300,7 @@
     // ---------- Etiquetas (se piden al servidor para tener una sola fuente de verdad) ----------
     google.script.run.withSuccessHandler(function (etiquetas) {
       ETIQUETAS = etiquetas;
-      renderChips();
+      renderEtiquetas();
       const select = document.getElementById('select-filtro');
       etiquetas.forEach(function (e) {
         const opt = document.createElement('option');
@@ -299,15 +309,25 @@
       });
     }).obtenerEtiquetas();
 
-    function renderChips() {
-      const sel = document.getElementById('select-etiqueta');
-      sel.innerHTML = '';
+    function renderEtiquetas() {
+      // Asistencia solo la puede marcar alguien con código.
+      if (modoInvitado && etiquetaSeleccionada === 'Asistencia') {
+        etiquetaSeleccionada = ETIQUETA_DEFECTO;
+      }
+      const cont = document.getElementById('grupo-etiquetas');
+      cont.innerHTML = '';
       ETIQUETAS.forEach(function (etiqueta) {
-        const opt = document.createElement('option');
-        opt.value = etiqueta; opt.textContent = etiqueta;
-        sel.appendChild(opt);
+        if (etiqueta === 'Asistencia' && modoInvitado) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip-etiqueta' + (etiqueta === etiquetaSeleccionada ? ' activo' : '');
+        btn.textContent = ICONOS_ETIQUETA[etiqueta] || etiqueta;
+        btn.addEventListener('click', function () {
+          etiquetaSeleccionada = etiqueta;
+          renderEtiquetas();
+        });
+        cont.appendChild(btn);
       });
-      sel.value = ETIQUETA_DEFECTO;
     }
 
     // ---------- Modo código / invitado ----------
@@ -323,6 +343,7 @@
       btnModoInvitado.classList.remove('activo');
       bloqueCodigo.style.display = 'block';
       bloqueInvitado.style.display = 'none';
+      renderEtiquetas();
       actualizarHabilitacion();
     });
 
@@ -333,6 +354,7 @@
       bloqueCodigo.style.display = 'none';
       bloqueInvitado.style.display = 'block';
       identidad = { codigo: '', nombre: '' };
+      renderEtiquetas();
       actualizarHabilitacion();
     });
 
@@ -418,7 +440,7 @@
       const datos = {
         codigo: modoInvitado ? '' : identidad.codigo,
         nombreInvitado: modoInvitado ? document.getElementById('input-nombre-invitado').value.trim() : '',
-        etiqueta: document.getElementById('select-etiqueta').value || ETIQUETA_DEFECTO,
+        etiqueta: etiquetaSeleccionada,
         descripcion: descripcion
       };
 
@@ -432,7 +454,8 @@
           inputCodigo.value = '';
           document.getElementById('input-nombre-invitado').value = '';
           document.getElementById('input-descripcion').value = '';
-          document.getElementById('select-etiqueta').value = ETIQUETA_DEFECTO;
+          etiquetaSeleccionada = ETIQUETA_DEFECTO;
+          renderEtiquetas();
           identidad = { codigo: '', nombre: '' };
           estadoIdentidad.style.display = 'none';
           actualizarHabilitacion();
@@ -448,8 +471,41 @@
     });
 
     // ---------- Revisar / listar / borrar ----------
-    document.getElementById('input-codigo-revisar').addEventListener('input', function (e) {
-      renderListaCache();
+    // Solo usuarios con código válido pueden ver la bitácora.
+    let codigoRevisar = '';
+    const estadoRevisar = document.getElementById('estado-revisar');
+
+    function validarCodigoRevisar() {
+      const codigo = document.getElementById('input-codigo-revisar').value.trim();
+      if (!codigo) {
+        codigoRevisar = '';
+        estadoRevisar.style.display = 'none';
+        document.getElementById('lista-registros').innerHTML = '';
+        return;
+      }
+      google.script.run.withSuccessHandler(function (res) {
+        estadoRevisar.style.display = 'block';
+        if (res.valido) {
+          codigoRevisar = codigo;
+          estadoRevisar.className = 'estado-identidad ok';
+          estadoRevisar.textContent = '✅ Hola, ' + res.nombre;
+          cargarRegistros();
+        } else {
+          codigoRevisar = '';
+          estadoRevisar.className = 'estado-identidad error';
+          estadoRevisar.textContent = '❌ Código no reconocido. Solo usuarios con código pueden revisar la bitácora.';
+          document.getElementById('lista-registros').innerHTML = '';
+        }
+      }).withFailureHandler(function (err) {
+        estadoRevisar.style.display = 'block';
+        estadoRevisar.className = 'estado-identidad error';
+        estadoRevisar.textContent = '❌ ' + err.message;
+      }).validarCodigo(codigo);
+    }
+
+    document.getElementById('input-codigo-revisar').addEventListener('blur', validarCodigoRevisar);
+    document.getElementById('input-codigo-revisar').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') validarCodigoRevisar();
     });
     document.getElementById('btn-refrescar').addEventListener('click', cargarRegistros);
     document.getElementById('select-filtro').addEventListener('change', cargarRegistros);
@@ -458,8 +514,12 @@
     let idAbierto = null;
 
     function cargarRegistros() {
-      const filtro = document.getElementById('select-filtro').value;
       const lista = document.getElementById('lista-registros');
+      if (!codigoRevisar) {
+        lista.innerHTML = '<div class="vacio">Ingresa tu código para ver la bitácora.</div>';
+        return;
+      }
+      const filtro = document.getElementById('select-filtro').value;
       lista.innerHTML = '<div class="vacio">Cargando...</div>';
       google.script.run
         .withSuccessHandler(function (registros) {
@@ -469,7 +529,7 @@
         .withFailureHandler(function (err) {
           lista.innerHTML = '<div class="vacio">Error: ' + err.message + '</div>';
         })
-        .listarRegistros(filtro);
+        .listarRegistros(codigoRevisar, filtro);
     }
 
     function renderListaCache() {
@@ -498,12 +558,10 @@
         div.appendChild(detalle);
 
         function pintarDetalle() {
-          const codigo = document.getElementById('input-codigo-revisar').value.trim().toLowerCase();
+          const codigo = codigoRevisar.toLowerCase();
           detalle.innerHTML = '';
           if (!r.codigo) {
             detalle.textContent = 'Registro de invitado: no se puede descartar.';
-          } else if (!codigo) {
-            detalle.textContent = 'Ingresa tu código arriba para poder descartar este registro.';
           } else if (String(r.codigo).toLowerCase() !== codigo) {
             detalle.textContent = 'Este registro no corresponde a tu código.';
           } else if (Date.now() - r.timestamp > unaHoraMs) {
@@ -518,7 +576,7 @@
               google.script.run
                 .withSuccessHandler(function () { idAbierto = null; cargarRegistros(); })
                 .withFailureHandler(function (err) { alert('❌ ' + err.message); })
-                .borrarRegistro(r.id, document.getElementById('input-codigo-revisar').value.trim());
+                .borrarRegistro(r.id, codigoRevisar);
             });
             detalle.appendChild(btn);
           }

@@ -18,8 +18,9 @@
 const HOJA_USUARIOS = 'Usuarios';
 const HOJA_REGISTROS = 'Registros';
 const ETIQUETA_DEFECTO = 'Aviso';
-const ETIQUETAS = ['Aviso', 'Asistencia', 'Importante', 'Seguridad', 'Terreno'];
-const ETIQUETA_ALERTA = 'Importante';
+const ETIQUETAS = ['Aviso', 'Asistencia'];
+const ETIQUETA_ASISTENCIA = 'Asistencia'; // solo puede registrarla un usuario con código
+const ETIQUETA_ALERTA = 'Importante'; // pendiente de definir a qué etiqueta engancha el correo
 const VENTANA_BORRADO_MS = 60 * 60 * 1000; // 1 hora
 const DIAS_HISTORIAL = 30;
 
@@ -115,6 +116,7 @@ function registrarLog(data) {
     codigoFinal = encontrado.codigo;
   } else {
     if (!nombreInvitado) throw new Error('Ingresa tu nombre.');
+    if (etiqueta === ETIQUETA_ASISTENCIA) throw new Error('Asistencia solo puede registrarse con código.');
     usuario = nombreInvitado;
     codigoFinal = '';
   }
@@ -141,8 +143,11 @@ function registrarLog(data) {
   return registro;
 }
 
-/** Devuelve los registros de los últimos DIAS_HISTORIAL días, más recientes primero. */
-function listarRegistros(etiquetaFiltro) {
+/** Devuelve los registros de los últimos DIAS_HISTORIAL días, más recientes primero.
+ *  Solo usuarios con código válido pueden revisar la bitácora. */
+function listarRegistros(codigo, etiquetaFiltro) {
+  if (!buscarUsuario_(codigo)) throw new Error('Código no válido. Solo usuarios con código pueden revisar la bitácora.');
+
   const datos = getSheet_(HOJA_REGISTROS).getDataRange().getValues();
   const limite = new Date();
   limite.setDate(limite.getDate() - DIAS_HISTORIAL);
