@@ -11,8 +11,10 @@
  *    - Encargado: checkbox. Solo las filas en TRUE reciben alertas de "Importante".
  *    - Correo:    email del encargado (solo se usa si Encargado = TRUE).
  *
- *  "Registros" → ID | Timestamp | Código | Usuario | Etiqueta | Descripción
+ *  "Registros" → ID | Timestamp | Código | Usuario | Etiqueta | Descripción | Motivo | Origen
  *    - Se completa sola, no hace falta tocarla a mano.
+ *    - Motivo: solo en la etiqueta Asistencia (marca hecha sin lector).
+ *    - Origen: 'web' hoy; 'central' cuando la marca venga del lector con tag.
  */
 
 const HOJA_USUARIOS = 'Usuarios';
@@ -20,6 +22,10 @@ const HOJA_REGISTROS = 'Registros';
 const ETIQUETA_DEFECTO = 'Aviso';
 const ETIQUETAS = ['Aviso', 'Asistencia'];
 const ETIQUETA_ASISTENCIA = 'Asistencia'; // solo puede registrarla un usuario con código
+// Marcas de asistencia hechas SIN lector (trabajo fuera de la central u olvido de marcar).
+// Quedan solo como registro en la bitácora: no entran a la planilla de Asistencia.
+const MOTIVOS_ASISTENCIA = ['Trabajo fuera de oficina', 'Olvidé marcar', 'Otro'];
+const ORIGEN_WEB = 'web'; // más adelante: 'central' para las marcas con tag
 const ETIQUETA_ALERTA = 'Importante'; // pendiente de definir a qué etiqueta engancha el correo
 const VENTANA_BORRADO_MS = 60 * 60 * 1000; // 1 hora
 const DIAS_HISTORIAL = 30;
@@ -29,13 +35,17 @@ function doGet(e) {
   if (accion === 'estado') return texto_(estadoParaPlaca_());
   if (accion === 'atender') return texto_(atenderLlamada_(e.parameter.id));
   return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('Log SIMET')
+    .setTitle('SIMET')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
 function obtenerEtiquetas() {
   return ETIQUETAS;
+}
+
+function obtenerMotivosAsistencia() {
+  return MOTIVOS_ASISTENCIA;
 }
 
 // Libro "Bitacora". Se usa por ID por si el script no está vinculado al libro.
@@ -98,15 +108,24 @@ function enviarAlerta_(registro) {
   MailApp.sendEmail({ to: correos.join(','), subject: asunto, body: cuerpo });
 }
 
-/** data = { codigo, nombreInvitado, etiqueta, descripcion } */
+/** Pone los títulos de las columnas G y H de "Registros" si todavía no existen. */
+function asegurarEncabezados_(hoja) {
+  if (!hoja.getRange(1, 7).getValue()) hoja.getRange(1, 7, 1, 2).setValues([['Motivo', 'Origen']]);
+}
+
+/** data = { codigo, nombreInvitado, etiqueta, descripcion, motivo (solo Asistencia) } */
 function registrarLog(data) {
   const codigo = String(data.codigo || '').trim();
   const nombreInvitado = String(data.nombreInvitado || '').trim();
   const etiqueta = data.etiqueta || ETIQUETA_DEFECTO;
   const descripcion = String(data.descripcion || '').trim();
+  const motivo = String(data.motivo || '').trim();
 
   if (ETIQUETAS.indexOf(etiqueta) === -1) throw new Error('Etiqueta inválida.');
   if (!descripcion) throw new Error('Falta la descripción.');
+  if (etiqueta === ETIQUETA_ASISTENCIA && MOTIVOS_ASISTENCIA.indexOf(motivo) === -1) {
+    throw new Error('Elige el motivo de la marca de asistencia.');
+  }
 
   let usuario, codigoFinal;
   if (codigo) {
@@ -124,7 +143,9 @@ function registrarLog(data) {
   const hoja = getSheet_(HOJA_REGISTROS);
   const id = Utilities.getUuid();
   const fecha = new Date();
-  hoja.appendRow([id, fecha, codigoFinal, usuario, etiqueta, descripcion]);
+  asegurarEncabezados_(hoja);
+  const motivoFinal = etiqueta === ETIQUETA_ASISTENCIA ? motivo : '';
+  hoja.appendRow([id, fecha, codigoFinal, usuario, etiqueta, descripcion, motivoFinal, ORIGEN_WEB]);
 
   const registro = {
     id: id,
@@ -133,7 +154,9 @@ function registrarLog(data) {
     codigo: codigoFinal,
     usuario: usuario,
     etiqueta: etiqueta,
-    descripcion: descripcion
+    descripcion: descripcion,
+    motivo: motivoFinal,
+    origen: ORIGEN_WEB
   };
 
   if (etiqueta === ETIQUETA_ALERTA) {
@@ -154,7 +177,7 @@ function listarRegistros(codigo, etiquetaFiltro) {
 
   const resultado = [];
   for (let i = 1; i < datos.length; i++) {
-    const [id, timestamp, codigo, usuario, etiqueta, descripcion] = datos[i];
+    const [id, timestamp, codigo, usuario, etiqueta, descripcion, motivo, origen] = datos[i];
     if (!id) continue;
     const fecha = new Date(timestamp);
     if (fecha < limite) continue;
@@ -167,7 +190,9 @@ function listarRegistros(codigo, etiquetaFiltro) {
       codigo: codigo,
       usuario: usuario,
       etiqueta: etiqueta,
-      descripcion: descripcion
+      descripcion: descripcion,
+      motivo: motivo || '',
+      origen: origen || ORIGEN_WEB
     });
   }
   resultado.sort((a, b) => b.timestamp - a.timestamp);

@@ -164,10 +164,10 @@
 </head>
 <body>
 
-  <header>📋 Log SIMET</header>
+  <header>📋 SIMET</header>
 
   <div class="porteria">
-    <button class="btn-porteria" id="btn-porteria">🔔 Portería/muestra</button>
+    <button class="btn-porteria" id="btn-porteria">📍 Portería Belloto</button>
     <div id="mensaje-porteria" class="mensaje"></div>
   </div>
 
@@ -203,6 +203,11 @@
     <div class="card" id="card-formulario" style="opacity:0.5; pointer-events:none;">
       <label>Etiqueta</label>
       <div class="chips" id="grupo-etiquetas"></div>
+
+      <div id="bloque-motivo" style="display:none;">
+        <label for="select-motivo">Motivo de la marca sin lector</label>
+        <select id="select-motivo"></select>
+      </div>
 
       <label for="input-descripcion">Descripción</label>
       <textarea id="input-descripcion" placeholder="Ingresa breve comentario"></textarea>
@@ -309,6 +314,16 @@
       });
     }).obtenerEtiquetas();
 
+    // ---------- Motivos de asistencia sin lector ----------
+    google.script.run.withSuccessHandler(function (motivos) {
+      const select = document.getElementById('select-motivo');
+      motivos.forEach(function (m) {
+        const opt = document.createElement('option');
+        opt.value = m; opt.textContent = m;
+        select.appendChild(opt);
+      });
+    }).obtenerMotivosAsistencia();
+
     function renderEtiquetas() {
       // Asistencia solo la puede marcar alguien con código.
       if (modoInvitado && etiquetaSeleccionada === 'Asistencia') {
@@ -328,6 +343,12 @@
         });
         cont.appendChild(btn);
       });
+      // El motivo solo aplica a Asistencia.
+      const esAsistencia = etiquetaSeleccionada === 'Asistencia';
+      document.getElementById('bloque-motivo').style.display = esAsistencia ? 'block' : 'none';
+      document.getElementById('input-descripcion').placeholder = esAsistencia
+        ? 'Ej: terreno en Quilicura, llegué 8:30'
+        : 'Ingresa breve comentario';
     }
 
     // ---------- Modo código / invitado ----------
@@ -441,7 +462,8 @@
         codigo: modoInvitado ? '' : identidad.codigo,
         nombreInvitado: modoInvitado ? document.getElementById('input-nombre-invitado').value.trim() : '',
         etiqueta: etiquetaSeleccionada,
-        descripcion: descripcion
+        descripcion: descripcion,
+        motivo: etiquetaSeleccionada === 'Asistencia' ? document.getElementById('select-motivo').value : ''
       };
 
       const btnGuardar = document.getElementById('btn-guardar');
@@ -549,6 +571,7 @@
             '<strong>' + escaparHtml(r.usuario) + '</strong>' +
             '<span class="badge ' + escaparHtml(r.etiqueta) + '">' + escaparHtml(r.etiqueta) + '</span>' +
           '</div>' +
+          (r.motivo ? '<div class="registro-meta">Sin lector · ' + escaparHtml(r.motivo) + '</div>' : '') +
           '<div class="registro-desc">' + escaparHtml(r.descripcion) + '</div>' +
           '<div class="registro-meta">' + r.timestampTexto + '</div>';
 
