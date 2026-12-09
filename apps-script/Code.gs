@@ -10,6 +10,9 @@
  *    - Activo:    checkbox. Vacío o TRUE = activo. Solo FALSE explícito lo desactiva.
  *    - Encargado: checkbox. Solo las filas en TRUE reciben alertas de "Importante".
  *    - Correo:    email del encargado (solo se usa si Encargado = TRUE).
+ *    - UID (columna F, opcional): UID del tag NFC/RFID de la persona. Con formato "Texto sin formato".
+ *    - Sigla (columna G, opcional): 3 letras en mayúsculas que muestra la central al pasar el tag.
+ *      La central los descarga con ?accion=tags&clave=... (ver más abajo).
  *
  *  "Registros" → ID | Timestamp | Código | Usuario | Etiqueta | Descripción | Motivo | Origen
  *    - Se completa sola, no hace falta tocarla a mano.
@@ -34,6 +37,7 @@ function doGet(e) {
   const accion = e && e.parameter && e.parameter.accion;
   if (accion === 'estado') return texto_(estadoParaPlaca_());
   if (accion === 'atender') return texto_(atenderLlamada_(e.parameter.id));
+  if (accion === 'tags') return texto_(respuestaTags_(e.parameter.clave));
   return HtmlService.createHtmlOutputFromFile('Index')
     .setTitle('SIMET')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
@@ -287,4 +291,60 @@ function atenderLlamada_(id) {
   } finally {
     lock.releaseLock();
   }
+}
+
+
+// ---------------------------------------------------------------------------
+// Lista de tags para la central (lector PN532)
+//
+//  La central pide ?accion=tags&clave=<CLAVE_PLACA> y recibe texto plano:
+//     OK
+//     04:A1:B2:C3;PCA
+//     ...
+//  Una línea por persona activa que tenga UID en la columna F de Usuarios. Lo que va después
+//  del ";" es la sigla de la columna G (3 letras en MAYÚSCULAS), que es lo que muestran las
+//  matrices LED. Si una persona no tiene sigla, se usa su nombre (sin tildes y en mayúsculas).
+//
+//  La clave se guarda en el script: Configuración del proyecto > Propiedades de la secuencia
+//  de comandos > agregar CLAVE_PLACA. Debe ser la misma que CLAVE_PLACA en firmware/.../secrets.h.
+//  Sin esa propiedad, el servicio no entrega nada (la app web es pública y esta lista no debe serlo).
+// ---------------------------------------------------------------------------
+
+const PROP_CLAVE_PLACA = 'CLAVE_PLACA';
+const COL_UID = 5;   // columna F (índice base 0)
+const COL_SIGLA = 6; // columna G
+
+function respuestaTags_(clave) {
+  const esperada = PropertiesService.getScriptProperties().getProperty(PROP_CLAVE_PLACA);
+  if (!esperada) return 'ERROR: falta la propiedad CLAVE_PLACA en el script';
+  if (String(clave || '') !== esperada) return 'ERROR: clave incorrecta';
+  return listaTags_();
+}
+
+/** Deja el UID como "04:A1:B2:C3" (acepta mayúsculas o minúsculas, con espacios, guiones o sin separador). */
+function normalizarUid_(valor) {
+  if (valor instanceof Date) return ''; // Sheets lo convirtió en hora: la celda debe ser "Texto sin formato"
+  const hex = String(valor).toUpperCase().replace(/[^0-9A-F]/g, '');
+  if ([8, 14, 20].indexOf(hex.length) === -1) return ''; // UID de 4, 7 o 10 bytes
+  return hex.match(/.{2}/g).join(':');
+}
+
+/** Nombre en MAYÚSCULAS, sin tildes ni símbolos (las matrices solo dibujan A-Z, 0-9 y espacio). */
+function nombreParaMatriz_(nombre) {
+  return String(nombre).normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toUpperCase().replace(/[^A-Z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function listaTags_() {
+  const datos = getSheet_(HOJA_USUARIOS).getDataRange().getValues();
+  const lineas = ['OK'];
+  for (let i = 1; i < datos.length; i++) {
+    const fila = datos[i];
+    if (fila[2] === false) continue; // Activo desmarcado
+    const uid = normalizarUid_(fila[COL_UID]);
+    const sigla = nombreParaMatriz_(fila[COL_SIGLA]) || nombreParaMatriz_(fila[0]);
+    if (!uid || !sigla) continue;
+    lineas.push(uid + ';' + sigla);
+  }
+  return lineas.join('\n');
 }
