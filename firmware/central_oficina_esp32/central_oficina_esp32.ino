@@ -150,6 +150,7 @@ String ultimoUID = "";             // tag que está puesto sobre el lector
 unsigned long ultimaVezVisto = 0;
 unsigned long ultimaBusqueda = 0;
 int fallasLector = 0;
+unsigned long ultimoLatidoLector = 0;
 unsigned long proximaListaTags = 0;   // cuándo toca volver a descargar la lista
 bool mensajeTagActivo = false;     // se está mostrando el nombre / "DESCONOCIDO"
 char textoTag[32] = "";
@@ -645,13 +646,31 @@ void revisarTag() {
   if (millis() - ultimaBusqueda < intervalo) return;
   ultimaBusqueda = millis();
 
+  // Si el lector dejó de responder, intenta reiniciarlo en vez de seguir preguntando en vano.
+  if (fallasLector >= 5) {
+    if (iniciarLector()) {
+      fallasLector = 0;
+      Serial.println("Lector PN532 recuperado");
+    }
+    return;
+  }
+
   uint8_t cmdBuscar[] = { 0x4A, 0x01, 0x00 };   // un tag tipo A (MIFARE, NTAG)
   int r = comando(cmdBuscar, 3, 300);
   if (r < 0) {
-    if (fallasLector < 100) fallasLector++;
+    fallasLector++;
+    if (fallasLector == 5) {
+      Serial.println("Lector PN532 sin respuesta: se reiniciará cada 5 s (revisa alimentación, cables SDA/SCL y que no haya metal bajo el módulo)");
+    }
     return;
   }
   fallasLector = 0;
+
+  // Latido: cada 30 s confirma que el lector responde aunque no haya ningún tag.
+  if (millis() - ultimoLatidoLector >= 30000) {
+    ultimoLatidoLector = millis();
+    Serial.println("Lector activo (esperando tag)");
+  }
 
   if (buf[r] >= 1) {
     // buf[r+1]=número de tag, [r+2..r+3]=ATQA, [r+4]=SAK, [r+5]=largo del UID, [r+6...]=UID
